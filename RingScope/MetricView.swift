@@ -163,9 +163,12 @@ struct MetricView: View {
         } catch { self.error = true }
     }
 
-    var body: some View {
-        NavigationView {
-            List {
+    private var footnote: String {
+        if channel == .charge || channel == .workoutPulse { return channel.meaning }
+        return channel.meaning + " Times are estimated from ring ticks and the iPhone clock."
+    }
+
+    private var chartSection: some View {
                 Section {
                     if channel == .pulse, offset == 0, link.streaming {
                         HStack {
@@ -211,15 +214,11 @@ struct MetricView: View {
                     if channel == .steps, let calibration = link.archive?.stepCalibration {
                         Text("Calibrated with your \(calibration.measured)-step walk. Similar walks use this adjustment.")
                     }
-                    Text(channel.meaning + ([Signal.charge,.workoutPulse].contains(channel) ? "" : " Times are estimated from ring ticks and the iPhone clock."))
+                    Text(footnote)
                 }
-                if let name = kind.activityName { activityControls(name) }
-                if kind == .all { fullBackup }
-                if kind != .walk && max(rows.count,readings.count) > displayLimit {
-                    Section {
-                        Button("Show 1,000 more records") { displayLimit += 1000; refresh() }
-                    } footer: { Text("Showing up to \(displayLimit) entries per source in this period. The chart includes the full period.") }
-                }
+    }
+
+    @ViewBuilder private var recordsSection: some View {
                 if kind != .walk {
                     if kind == .all || kind == .sensors {
                         RecordSections(records: Array(rows.suffix(displayLimit)), readings: Array(readings.suffix(displayLimit)), epoch: link.archive?.epoch)
@@ -233,6 +232,20 @@ struct MetricView: View {
                         }
                     }
                 }
+    }
+
+    var body: some View {
+        NavigationView {
+            List {
+                chartSection
+                if let name = kind.activityName { activityControls(name) }
+                if kind == .all { fullBackup }
+                if kind != .walk && max(rows.count,readings.count) > displayLimit {
+                    Section {
+                        Button("Show 1,000 more records") { displayLimit += 1000; refresh() }
+                    } footer: { Text("Showing up to \(displayLimit) entries per source in this period. The chart includes the full period.") }
+                }
+                recordsSection
             }
             .compatClearList()
             .background(LinearGradient(colors: [kind.color.opacity(0.13), ink], startPoint: .top, endPoint: .center).ignoresSafeArea())
