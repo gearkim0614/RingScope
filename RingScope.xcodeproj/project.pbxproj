@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AA11000000000000000000B2 /* ScoresView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11000000000000000000A2 /* ScoresView.swift */; };
+		AA11000000000000000000B1 /* Scores.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA11000000000000000000A1 /* Scores.swift */; };
 		005BE9F8C2C84C485D1FA4FB /* Activity.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF0074611DB7F694B333396D /* Activity.swift */; };
 		07A7CE817CAF197376194712 /* AccessoryAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7027E7D329EDD3DFB1C10BEB /* AccessoryAccess.swift */; };
 		12AC9A4F972C3A72FF833C58 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0C79E3594E518417053AA434 /* Assets.xcassets */; };
@@ -44,6 +46,8 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		AA11000000000000000000A2 /* ScoresView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScoresView.swift; sourceTree = "<group>"; };
+		AA11000000000000000000A1 /* Scores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Scores.swift; sourceTree = "<group>"; };
 		087864DF4C755F25FC1D11DC /* OpticalTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpticalTrace.swift; sourceTree = "<group>"; };
 		09B57A1842CC79A4FC5AD3D8 /* OpticalWaveform.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpticalWaveform.swift; sourceTree = "<group>"; };
 		0C79E3594E518417053AA434 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -88,6 +92,7 @@
 				D6C89F48CFC7C5BBA9C9261A /* RingLink.swift */,
 				89052F920FC1008C9C2C7318 /* RingScopeApp.swift */,
 				8B1455F483ED77C9C8A4E7E5 /* TrendChart.swift */,
+				AA11000000000000000000A2 /* ScoresView.swift */,
 			);
 			path = RingScope;
 			sourceTree = "<group>";
@@ -117,6 +122,7 @@
 				C26CE07BA1ABD97837D6284E /* RingWire.swift */,
 				8B43B1ECA7FFC8ED688C8CF4 /* StepEstimate.swift */,
 				37141D99F7B354BBCEC020D4 /* Trends.swift */,
+				AA11000000000000000000A1 /* Scores.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -255,7 +261,9 @@
 				8FAAAEB44EE31F99C57FDE42 /* RingWire.swift in Sources */,
 				3605CC63D638536F9F694E3C /* StepEstimate.swift in Sources */,
 				C72961A94D8EA5E2B113474E /* TrendChart.swift in Sources */,
+				AA11000000000000000000B2 /* ScoresView.swift in Sources */,
 				9F85F0F24A61973E28684C76 /* Trends.swift in Sources */,
+				AA11000000000000000000B1 /* Scores.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

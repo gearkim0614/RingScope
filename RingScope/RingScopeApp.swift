@@ -20,6 +20,7 @@ private struct Dashboard: View {
     @Environment(\.scenePhase) private var activity
     @State private var showSession = false
     @State private var selectedMetric: Metric?
+    @State private var showScores = false
     @State private var filters = [Metric: MetricFilter]()
     private func filter(for metric: Metric) -> Binding<MetricFilter> {
         Binding(get: { filters[metric] ?? MetricFilter() },set: { filters[metric] = $0 })
@@ -70,6 +71,7 @@ private struct Dashboard: View {
             }
         }
         .sheet(isPresented: $showSession) { session }
+        .sheet(isPresented: $showScores) { ScoresView(link: link) }
         .onAppear {
             #if DEBUG && targetEnvironment(simulator)
             if CommandLine.arguments.contains("-previewDetail") { selectedMetric = .heart }
@@ -364,6 +366,13 @@ private struct Dashboard: View {
             HeartSummary(trend: link.overview[.pulse], cached: link.heartReadings.last(where: { $0.feature == .daytime }), preview: link.livePulse) {
                 selectedMetric = .heart
             }
+            Button { showScores = true } label: {
+                HStack {
+                    Label("Sleep, readiness & stress", systemImage: "gauge")
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                }.padding(.vertical, 12)
+            }.tint(mint)
             ForEach(Metric.dashboardGroups.indices, id: \.self) { index in
                 let group = Metric.dashboardGroups[index]
                 HStack(alignment: .firstTextBaseline) {

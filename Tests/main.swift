@@ -697,3 +697,21 @@ func testDashboardPreviews() throws {
 }
 try testDashboardPreviews()
 print("Compact charts, preserved gaps, full days, weighted averages and earlier workout detail passed")
+
+func testScores() {
+    func hex(_ bytes: [UInt8]) -> String { bytes.map { String(format: "%02x", $0) }.joined() }
+    func le(_ v: UInt32) -> [UInt8] { (0..<4).map { UInt8(truncatingIfNeeded: v >> (8 * $0)) } }
+    let bed = SensorRecord(ringTicks: 300_000, type: 0x76, payloadHex: hex(le(1000) + le(289_000)))
+    precondition(Scores.bedtimes([bed, bed]) == [Int64(1000)...Int64(289_000)])
+    let night = Scores.night(1000...289_000, records: [], epoch: 0)
+    precondition(night.asleep == 480 && night.awake == 0)
+    precondition(Scores.sleepScore(night, usualMidpoint: nil) == 100)
+    precondition(Scores.readiness(night, earlier: [night], sleep: 90) == nil)
+    precondition(Scores.circularMean([1430, 10]).map { Scores.circularGap($0, 0) < 1 } == true)
+    precondition(Scores.sleepDebt([night]) == 0)
+    precondition(Scores.cumulativeStress([1, 2]) == nil)
+    let report = ScoreReport.build(records: [bed], epoch: 0, now: Date(timeIntervalSince1970: 40_000), steps: [:])
+    precondition(report.nightsRecorded == 1 && report.sleep != nil && report.readiness == nil)
+}
+testScores()
+print("Score estimates passed")

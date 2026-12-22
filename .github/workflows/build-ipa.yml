@@ -2,13 +2,17 @@ name: Build unsigned IPA
 on:
   workflow_dispatch:
   push:
-    branches: [setup-fix]
+    branches: [scores]
 
 jobs:
   build:
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
+      - name: Run offline tests
+        run: |
+          xcrun swiftc Shared/*.swift Tests/main.swift -o /tmp/tests
+          /tmp/tests
       - name: Build without signing
         run: |
           xcodebuild -project RingScope.xcodeproj -scheme RingScope \
