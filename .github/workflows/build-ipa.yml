@@ -1,5 +1,8 @@
 name: Build unsigned IPA
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [setup-fix]
 
 jobs:
   build:
