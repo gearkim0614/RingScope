@@ -890,7 +890,7 @@ final class RingLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBPe
             manager.cancelPeripheralConnection(selected)
         }
         sessionKey = nil
-        if !cancelled, error == nil, hasSavedKey, !authenticated, locked, intent == .status {
+        if !cancelled, error == nil, hasSavedKey, !authenticated, intent == .status {
             lastCheckedRing = fingerprint
             canVerifySavedKey = fingerprint != nil
         }
@@ -1192,9 +1192,8 @@ final class RingLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBPe
             if authenticated, !locked {
                 return readModes()
             }
-            if results[.battery] == .locked, results[.heart] == .locked,
-               !authenticated, !hasSavedKey, verificationTarget == nil, fingerprint != nil,
-               sessionKey == nil, name == "Oura Ring 4" {
+            if intent == .status, !authenticated, !hasSavedKey, verificationTarget == nil, fingerprint != nil,
+               sessionKey == nil, ["Oura Ring 4", "Oura Ring"].contains(name) {
                 phase = .offerSetup
                 note("First-time setup available for an unclaimed ring")
                 deadline?.invalidate()
@@ -1447,7 +1446,7 @@ final class RingLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBPe
                 key = saved
                 note("Requesting setup after reset with the saved key.")
             } else {
-                guard !hasSavedKey, name == "Oura Ring 4" else { return }
+                guard !hasSavedKey, ["Oura Ring 4", "Oura Ring"].contains(name) else { return }
                 key = try RingKey.createOnce(for: id)
                 hasSavedKey = true
                 note("Key saved on this iPhone. Requesting first-time setup.")
