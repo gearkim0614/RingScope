@@ -17,6 +17,11 @@ jobs:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             OTHER_LDFLAGS="-weak_framework AccessorySetupKit" build
+      - name: Check linked libraries
+        run: |
+          bin=build/Build/Products/Release-iphoneos/RingScope.app/RingScope
+          otool -L "$bin"
+          otool -l "$bin" | grep -B2 -A3 minos
       - name: Package IPA
         run: |
           mkdir Payload
