@@ -32,7 +32,6 @@ struct MetricView: View {
     let kind: Metric
     @ObservedObject var link: RingLink
     @Binding var filter: MetricFilter
-    var embedded = false
     private var horizon: Horizon { filter.horizon }
     private var offset: Int { filter.offset }
     private var series: Signal? { filter.series }
@@ -252,17 +251,7 @@ struct MetricView: View {
             .navigationTitle(kind.rawValue)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if embedded {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button {
-                            link.refreshOrCancel()
-                        } label: {
-                            Image(systemName: link.syncing ? "xmark" : "arrow.clockwise")
-                        }.accessibilityLabel(link.syncing ? "Cancel" : "Sync now")
-                    }
-                } else {
-                    ToolbarItem(placement: .confirmationAction) { CloseSheet() }
-                }
+                ToolbarItem(placement: .confirmationAction) { CloseSheet() }
             }
             .onAppear {
                 if !filter.initialized {
