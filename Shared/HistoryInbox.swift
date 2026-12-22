@@ -15,11 +15,11 @@ struct HistoryInbox {
     let id: Data
     let folder: URL
 
-    init(id: Data, directory: URL = .applicationSupportDirectory) {
+    init(id: Data, directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]) {
         self.id = id
         let name = id.map { String(format: "%02x", $0) }.joined()
-        folder = directory.appending(path: "RingInbox", directoryHint: .isDirectory)
-            .appending(path: name, directoryHint: .isDirectory)
+        folder = directory.appendingPathComponent("RingInbox", isDirectory: true)
+            .appendingPathComponent(name, isDirectory: true)
     }
 
     // Prepare the directory in the foreground, while protected data is available.
@@ -42,7 +42,7 @@ struct HistoryInbox {
         guard let last = page.lastTick, last >= page.start else { return nil }
         let packet = Batch(id: id, start: page.start, last: last, records: page.records, received: Date(), battery: battery)
         let name = String(format: "%010u-", last) + UUID().uuidString + ".batch"
-        let url = folder.appending(path: name)
+        let url = folder.appendingPathComponent(name)
         let bytes = try PropertyListEncoder().encode(packet)
         #if os(iOS)
         try bytes.write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])

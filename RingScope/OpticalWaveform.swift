@@ -49,7 +49,7 @@ struct OpticalWaveform: View {
                     .font(.subheadline).foregroundStyle(.secondary)
             }
         }.padding(.vertical,5)
-        .onChange(of: trace.start) { _,_ in selection = nil }
+        .onChange(of: trace.start) { _ in selection = nil }
     }
 
     private func graph(_ low: Int, _ high: Int) -> some View {

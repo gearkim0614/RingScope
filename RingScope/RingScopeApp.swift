@@ -25,50 +25,18 @@ private struct Dashboard: View {
         Binding(get: { filters[metric] ?? MetricFilter() },set: { filters[metric] = $0 })
     }
     @State private var keepAwake = false
+    @State private var sharing = false
     private let pulse = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
-    @Environment(\.horizontalSizeClass) private var horizontal
+    @Environment(\.sizeCategory) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo:.subheadline) private var labelWidth: CGFloat = 118
     @ScaledMetric(relativeTo:.subheadline) private var numberWidth: CGFloat = 66
-    @State private var columns: NavigationSplitViewVisibility = .all
-    private var wide: Bool { horizontal == .regular && link.hasActiveRing }
+    private var wide: Bool { false }
 
     var body: some View {
-        GeometryReader { viewport in
-            if wide {
-                NavigationSplitView(columnVisibility: $columns) {
-                    sidebar(tiled: viewport.size.width >= 760)
-                        .navigationSplitViewColumnWidth(min: 212, ideal: 250, max: 292)
-                } detail: {
-                    if let selectedMetric {
-                        MetricView(kind: selectedMetric, link: link, filter: filter(for: selectedMetric), embedded: true)
-                            .id(selectedMetric)
-                    } else {
-                        overviewWithTools(vertical: viewport.size.width >= 760)
-                            .navigationTitle("Overview")
-                            .navigationBarTitleDisplayMode(.inline)
-                    }
-                }
-                .navigationSplitViewStyle(.balanced)
-                .onChange(of: viewport.size.width >= 760, initial: true) { _, tiled in
-                    columns = tiled ? .all : .detailOnly
-                }
-                .tint(mint)
-            } else {
-                Group {
-                    if link.hasActiveRing && max(viewport.safeAreaInsets.leading,viewport.safeAreaInsets.trailing) > 44 {
-                        NavigationStack {
-                            overviewWithTools(vertical:true)
-                                .navigationBarTitleDisplayMode(.inline)
-                        }.tint(mint)
-                    } else {
-                        overview(sideTools:false)
-                    }
-                }
-                    .sheet(item: $selectedMetric) { MetricView(kind: $0, link: link, filter: filter(for: $0)) }
-            }
-        }
+        overview(sideTools:false)
+            .sheet(item: $selectedMetric) { MetricView(kind: $0, link: link, filter: filter(for: $0)) }
         .sheet(isPresented: $showSession) { session }
         .onAppear {
             #if DEBUG && targetEnvironment(simulator)
@@ -80,13 +48,27 @@ private struct Dashboard: View {
         .onReceive(pulse) { _ in
             if activity == .active { link.poll() }
         }
-        .onChange(of: link.automatic) { _, enabled in
+        .onChange(of: link.automatic) { enabled in
             if !enabled { keepAwake = false }
         }
-        .onChange(of: keepAwake) { _, on in
+        .onChange(of: keepAwake) { on in
             UIApplication.shared.isIdleTimerDisabled = on && activity == .active
         }
-        .onChange(of: activity, initial: true) { _, phase in
+        .onAppear { sceneChanged(activity) }
+        .onChange(of: activity) { sceneChanged($0) }
+        .onChange(of: access.canSync) { ready in
+            guard ready, activity == .active else { return }
+            if link.hasActiveRing {
+                alerts.foreground()
+                link.poll()
+            } else if access.peripheral != nil { link.start() }
+        }
+        .onChange(of: link.hasActiveRing) { enrolled in
+            if enrolled, activity == .active { alerts.foreground() }
+        }
+    }
+
+    private func sceneChanged(_ phase: ScenePhase) {
             access.foreground(phase == .active)
             if phase == .background {
                 link.deactivate()
@@ -97,77 +79,6 @@ private struct Dashboard: View {
                 link.activate()
                 if link.hasActiveRing && access.canSync { alerts.foreground() }
             }
-        }
-        .onChange(of: access.canSync) { _, ready in
-            guard ready, activity == .active else { return }
-            if link.hasActiveRing {
-                alerts.foreground()
-                link.poll()
-            } else if access.peripheral != nil { link.start() }
-        }
-        .onChange(of: link.hasActiveRing) { _, enrolled in
-            if enrolled, activity == .active { alerts.foreground() }
-        }
-    }
-
-
-    private func choose(_ kind: Metric?, tiled: Bool) {
-        selectedMetric = kind
-        if !tiled { withAnimation { columns = .detailOnly } }
-    }
-
-    private func sidebar(tiled: Bool) -> some View {
-        List {
-            Section {
-                Button { choose(nil, tiled: tiled) } label: {
-                    Label("Overview", systemImage: "square.grid.2x2.fill")
-                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }
-                .listRowBackground(RoundedRectangle(cornerRadius: 13).fill(selectedMetric == nil ? mint.opacity(0.19) : Color.clear))
-                ForEach(Metric.navigation) { kind in
-                    Button { choose(kind, tiled: tiled) } label: {
-                        sidebarLabel(kind)
-                    }
-                    .listRowBackground(RoundedRectangle(cornerRadius: 13).fill(selectedMetric == kind ? kind.color.opacity(0.19) : Color.clear))
-                    .accessibilityAddTraits(selectedMetric == kind ? .isSelected : [])
-                }
-            }
-            Section("Library") {
-                Button { choose(.all, tiled: tiled) } label: {
-                    Label("Raw records", systemImage: "externaldrive.fill")
-                }.listRowBackground(RoundedRectangle(cornerRadius: 13).fill(selectedMetric == .all ? mint.opacity(0.19) : Color.clear))
-                Button { showSession = true } label: {
-                    Label("Ring settings", systemImage: "slider.horizontal.3")
-                }
-            }
-            Section("Sync") {
-                Toggle("Auto-sync", isOn: $link.automatic).tint(mint)
-                if link.automatic {
-                    Toggle("Stay awake", isOn: $keepAwake).tint(mint)
-                }
-            }.font(.subheadline)
-        }
-        .listStyle(.sidebar)
-        .scrollContentBackground(.hidden)
-        .background(ink)
-        .foregroundStyle(.white)
-        .buttonStyle(.plain)
-        .navigationTitle("RingScope")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-
-    private func sidebarLabel(_ kind: Metric) -> some View {
-        HStack(spacing:8) {
-            Image(systemName:kind.glyph).foregroundStyle(kind.color).frame(width:21)
-            let title = Text(kind.rawValue).font(.subheadline)
-            if let reading = sidebarValue(kind) {
-                let value = Text(reading).font(.caption.weight(.medium).monospacedDigit()).foregroundStyle(kind.color)
-                ViewThatFits(in:.horizontal) {
-                    HStack(spacing:4) { title; Spacer(minLength:0); value }
-                    VStack(alignment:.leading,spacing:2) { title; value }
-                }
-            } else { title }
-        }.frame(maxWidth:.infinity,alignment:.leading).contentShape(Rectangle())
     }
 
     private var syncControl: some View {
@@ -179,40 +90,6 @@ private struct Dashboard: View {
             Image(systemName: link.syncing ? "xmark" : "arrow.clockwise")
                 .font(.headline).frame(width: 38, height: 44)
         }.accessibilityLabel(link.syncing ? "Cancel" : "Sync now")
-    }
-
-    // The Duo's system toolbar shares the strip below the clock. Keep the
-    // scroll targets inside the overview, independently of the sidebar.
-    private func overviewWithTools(vertical: Bool) -> some View {
-        ScrollViewReader { reader in
-            overview(sideTools:vertical)
-                .toolbar {
-                    if vertical {
-                        ToolbarItemGroup(placement:.topBarTrailing) {
-                            syncControl
-                            Button { showSession = true } label: {
-                                Label("Ring settings",systemImage:"slider.horizontal.3")
-                            }
-                        }
-                        ToolbarItemGroup(placement:.bottomBar) {
-                            jump("Overview",icon:"house",reader:reader)
-                            jump("Activity",icon:"figure.walk",reader:reader)
-                            jump("Overnight",icon:"moon.stars",reader:reader)
-                            jump("Ring",icon:"circle.circle",reader:reader)
-                        }
-                    }
-                }
-        }
-    }
-
-    private func jump(_ section: String, icon: String, reader:ScrollViewProxy) -> some View {
-        Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration:0.3)) {
-                reader.scrollTo(section,anchor:.top)
-            }
-        } label: {
-            Label("Jump to " + section,systemImage:icon)
-        }.accessibilityIdentifier("jump-" + section)
     }
 
     private func overview(sideTools:Bool) -> some View {
@@ -318,7 +195,7 @@ private struct Dashboard: View {
                 .padding(.vertical, 14)
                 .frame(minHeight: proxy.size.height, alignment: .top)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .compatBounce()
         }
         .background(RadialGradient(colors: [Color(red: 0.085, green: 0.175, blue: 0.2), ink],
                                    center: UnitPoint(x: 0.47, y: 0.26), startRadius: 0, endRadius: 345).ignoresSafeArea())
@@ -401,20 +278,6 @@ private struct Dashboard: View {
         return kind.signals.first(where: { link.overview[$0]?.value != nil && $0 != .oxygen }) ?? primary
     }
 
-    private func sidebarValue(_ kind: Metric) -> String? {
-        let signal = overviewSignal(kind)
-        let trend = link.overview[signal]
-        if kind == .heart {
-            let rate = link.livePulse.bpm ?? trend?.points.last.map { Int($0.value.rounded()) }
-            return rate.map { "\($0) bpm" }
-        }
-        let display = rowDisplay(kind,signal,trend)
-        if display.value == "—" { return nil }
-        if signal == .steps, trend?.value != nil, link.activeSession?.kind != kind { return "~" + display.value }
-        if signal == .exertion, trend?.value != nil, link.activeSession?.kind != kind { return display.value + " raw" }
-        return display.value
-    }
-
     private func signalRow(_ kind: Metric) -> some View {
         let signal = overviewSignal(kind)
         let data = link.overview[signal]
@@ -442,13 +305,14 @@ private struct Dashboard: View {
             Group {
                 if let trend = link.refinedPreviews[signal] ?? data, !trend.points.isEmpty {
                     let chart = Sparkline(trend:trend,tint:kind.color).accessibilityHidden(true)
-                    ViewThatFits(in:.horizontal) {
+                    if !textSize.isAccessibilityCategory {
                         HStack(spacing:9) {
                             title.frame(minWidth:labelWidth+30,alignment:.leading)
                             Spacer(minLength:0)
                             chart.frame(minWidth:90,idealWidth:90,maxWidth:192).frame(height:38)
                             value.frame(minWidth:numberWidth+16,alignment:.trailing)
                         }
+                    } else {
                         VStack(alignment:.leading,spacing:10) {
                             HStack { title; Spacer(minLength:4); value }
                             chart.frame(height:42).padding(.leading,30)
@@ -537,7 +401,7 @@ private struct Dashboard: View {
     }
 
     private var session: some View {
-        NavigationStack {
+        NavigationView {
             List {
                 if link.hasActiveRing {
                     Section {
@@ -549,9 +413,9 @@ private struct Dashboard: View {
                             .tint(mint)
                         if link.lockedSync && link.automatic {
                             if #available(iOS 26, *) {
-                                LabeledContent("Bluetooth relaunch", value: access.canSync ? "Enabled" : "Needs access")
+                                InfoRow("Bluetooth relaunch", value: access.canSync ? "Enabled" : "Needs access")
                             }
-                            LabeledContent("Background App Refresh", value: alerts.refresh == .available ? "On" :
+                            InfoRow("Background App Refresh", value: alerts.refresh == .available ? "On" :
                                            (alerts.refresh == .restricted ? "Restricted" : "Off"))
                             if alerts.refresh != .available {
                                 Text("For extra sync opportunities, turn off Low Power Mode and check Settings → General → Background App Refresh → RingScope.")
@@ -559,7 +423,7 @@ private struct Dashboard: View {
                             }
                         }
                         if let last = link.lastBackground {
-                            LabeledContent("Last background read") {
+                            InfoRow("Last background read") {
                                 Text(last, format: .dateTime.month().day().hour().minute())
                             }
                         }
@@ -576,7 +440,7 @@ private struct Dashboard: View {
                             .tint(mint)
                         if alerts.enabled && alerts.permission == .denied {
                             Button("Allow notifications in Settings") {
-                                if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) }
+                                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                             }.tint(mint)
                         } else if alerts.enabled && alerts.permission == .notDetermined {
                             Button("Allow notifications") { alerts.foreground() }.tint(mint)
@@ -593,9 +457,9 @@ private struct Dashboard: View {
                                 })).tint(mint).disabled(link.syncing)
                             } else if let mode = link.modes[feature] {
                                 let labels = [0:"Off", 1:"Automatic", 2:"On demand", 3:"Live"]
-                                LabeledContent(feature.label, value: labels[Int(mode)] ?? "Unknown")
+                                InfoRow(feature.label, value: labels[Int(mode)] ?? "Unknown")
                             } else {
-                                LabeledContent(feature.label, value: link.syncing ? "Checking…" : "Unavailable")
+                                InfoRow(feature.label, value: link.syncing ? "Checking…" : "Unavailable")
                             }
                         }
                         if let message = link.settingFeedback {
@@ -606,16 +470,16 @@ private struct Dashboard: View {
                 }
                 if let versions = link.versions {
                     Section(link.name) {
-                        LabeledContent("Firmware", value: versions.firmware)
-                        LabeledContent("Ring API", value: versions.api)
-                        LabeledContent("Bluetooth stack", value: versions.bluetooth)
-                        LabeledContent("Bootloader", value: versions.bootloader)
+                        InfoRow("Firmware", value: versions.firmware)
+                        InfoRow("Ring API", value: versions.api)
+                        InfoRow("Bluetooth stack", value: versions.bluetooth)
+                        InfoRow("Bootloader", value: versions.bootloader)
                     }
                 }
                 if !link.rawRecords.isEmpty {
                     Section {
                         ForEach(Array(Set(link.rawRecords.map(\.category))).sorted(), id: \.self) { category in
-                            LabeledContent(category, value: String(link.rawRecords.filter { $0.category == category }.count))
+                            InfoRow(category, value: String(link.rawRecords.filter { $0.category == category }.count))
                         }
                         NavigationLink("View raw records") {
                             List { RecordSections(records: link.rawRecords, readings: link.heartReadings) }
@@ -635,9 +499,10 @@ private struct Dashboard: View {
                 }
                 if link.checkedAt != nil {
                     Section {
-                        ShareLink(item: link.log.joined(separator: "\n")) {
+                        Button { sharing = true } label: {
                             Label("Share session details", systemImage: "square.and.arrow.up")
                         }.tint(mint)
+                        .sheet(isPresented: $sharing) { ActivitySheet(items: [link.log.joined(separator: "\n")]) }
                     } footer: {
                         Text("Includes connection status, versions and any battery level. Includes record counts. Excludes keys, device identifiers and raw readings.")
                     }
@@ -661,7 +526,7 @@ private struct Dashboard: View {
             }
             .navigationTitle("Ring settings").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { showSession = false }.tint(mint) }
-        }
+        }.navigationViewStyle(.stack)
     }
 }
 
@@ -723,5 +588,46 @@ private struct RingArtwork: View {
             .shadow(color: .black.opacity(0.36), radius: 12, y: 10)
         }
         .aspectRatio(1, contentMode: .fit)
+    }
+}
+
+// iOS 15 stand-ins for newer SwiftUI features.
+struct InfoRow<Content: View>: View {
+    private let title: String
+    private let content: Content
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+    var body: some View {
+        HStack {
+            Text(title)
+            Spacer()
+            content.foregroundStyle(.secondary)
+        }
+    }
+}
+
+extension InfoRow where Content == Text {
+    init(_ title: String, value: String) { self.init(title) { Text(value) } }
+}
+
+struct ActivitySheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+extension View {
+    @ViewBuilder func compatClearList() -> some View {
+        if #available(iOS 16, *) { scrollContentBackground(.hidden) } else { self }
+    }
+    @ViewBuilder func compatBounce() -> some View {
+        if #available(iOS 16.4, *) { scrollBounceBehavior(.basedOnSize) } else { self }
+    }
+    @ViewBuilder func compatNumeric() -> some View {
+        if #available(iOS 16, *) { contentTransition(.numericText()) } else { self }
     }
 }

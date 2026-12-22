@@ -1,5 +1,4 @@
 import SwiftUI
-import Charts
 
 extension Metric {
     var color: Color {
@@ -65,71 +64,97 @@ struct TrendPlot: View {
         return .dateTime.month(.abbreviated).day()
     }
 
+    private func plotWidth(_ full: CGFloat) -> CGFloat { max(1, full - (mini ? 0 : 38)) }
+
     var body: some View {
-        let isBar = trend.signal.isTotal || trend.signal == .exertion
-        let values = chunks
-        let lower = domain.lowerBound
-        Chart {
-            ForEach(values) { item in
-                let p = item.bucket
-                if isBar {
-                    // A continuous Date axis has no categorical width. Give each
-                    // bar its real interval, including isolated overnight events.
-                    let half = trend.horizon.interval * 0.36
-                    RectangleMark(xStart: .value("Start", p.date.addingTimeInterval(-half)),
-                                  xEnd: .value("End", p.date.addingTimeInterval(half)),
-                                  yStart: .value("Baseline", 0.0),
-                                  yEnd: .value(trend.signal.unit, p.value))
-                        .foregroundStyle(LinearGradient(colors: [tint, tint.opacity(0.36)], startPoint: .top, endPoint: .bottom))
-                        .cornerRadius(1.5)
-                } else {
-                    AreaMark(x: .value("Time", p.date), yStart: .value("Base", lower),
-                             yEnd: .value(trend.signal.unit, p.value), series: .value("Run", item.group))
-                        .interpolationMethod(.monotone)
-                        .foregroundStyle(LinearGradient(colors: [tint.opacity(0.32),tint.opacity(0.01)],
-                                                        startPoint: .top, endPoint: .bottom))
-                    LineMark(x: .value("Time", p.date), y: .value(trend.signal.unit, p.value),
-                             series: .value("Run", item.group))
-                        .interpolationMethod(.monotone)
-                        .lineStyle(StrokeStyle(lineWidth: mini ? 1.6 : 2.4, lineCap: .round, lineJoin: .round))
-                        .foregroundStyle(tint)
-                    if !mini && p.low != p.high {
-                        RuleMark(x: .value("Time", p.date), yStart: .value("Low",p.low), yEnd: .value("High",p.high))
-                            .lineStyle(StrokeStyle(lineWidth: 3, lineCap: .round))
-                            .foregroundStyle(tint.opacity(0.26))
-                    }
-                    PointMark(x: .value("Time", p.date), y: .value(trend.signal.unit, p.value))
-                        .symbolSize(mini ? 6 : 16).foregroundStyle(tint)
-                }
-            }
-            if !mini, let chosen = trend.nearest(selection) {
-                RuleMark(x: .value("Selected", chosen.date))
-                    .foregroundStyle(.white.opacity(0.35)).lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 4]))
-                PointMark(x: .value("Selected", chosen.date), y: .value("Value", chosen.value))
-                    .foregroundStyle(.white).symbolSize(65)
-            }
+        GeometryReader { geo in
+            Canvas { context, size in draw(context, size) }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 8).onChanged { event in
+                    let x = min(1, max(0, event.location.x / plotWidth(geo.size.width)))
+                    selection = trend.start.addingTimeInterval(Double(x) * trend.horizon.span)
+                }.onEnded { _ in selection = nil })
         }
-        .chartXScale(domain: trend.start...trend.end)
-        .chartYScale(domain: domain)
-        .chartXAxis {
-            if !mini {
-                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                    AxisValueLabel(format: format).foregroundStyle(.white.opacity(0.62))
-                }
-            }
-        }
-        .chartYAxis {
-            if !mini {
-                AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { _ in
-                    AxisGridLine(stroke: StrokeStyle(lineWidth: 0.55, dash: [3, 4])).foregroundStyle(.white.opacity(0.19))
-                    AxisValueLabel().foregroundStyle(.white.opacity(0.61))
-                }
-            }
-        }
-        .chartLegend(.hidden)
-        .chartXSelection(value: $selection)
         .allowsHitTesting(!mini)
+        .accessibilityElement()
         .accessibilityLabel(trend.signal.name)
+    }
+
+    private func draw(_ context: GraphicsContext, _ size: CGSize) {
+        let isBar = trend.signal.isTotal || trend.signal == .exertion
+        let range = domain
+        let width = plotWidth(size.width)
+        let height = max(1, size.height - (mini ? 0 : 18))
+        let span = trend.horizon.span
+        func x(_ date: Date) -> CGFloat { CGFloat(date.timeIntervalSince(trend.start) / span) * width }
+        func y(_ value: Double) -> CGFloat {
+            4 + CGFloat(1 - (value - range.lowerBound) / (range.upperBound - range.lowerBound)) * (height - 4)
+        }
+        func line(_ a: CGPoint, _ b: CGPoint) -> Path {
+            var path = Path()
+            path.move(to: a)
+            path.addLine(to: b)
+            return path
+        }
+        func dot(_ point: CGPoint, _ radius: CGFloat) -> Path {
+            Path(ellipseIn: CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2))
+        }
+
+        if !mini {
+            for i in 0...3 {
+                let value = range.lowerBound + (range.upperBound - range.lowerBound) * Double(i) / 3
+                context.stroke(line(CGPoint(x: 0, y: y(value)), CGPoint(x: width, y: y(value))),
+                               with: .color(.white.opacity(0.19)), style: StrokeStyle(lineWidth: 0.55, dash: [3, 4]))
+                context.draw(Text(trend.signal.format(value)).font(.caption2).foregroundColor(.white.opacity(0.61)),
+                             at: CGPoint(x: width + 4, y: y(value)), anchor: .leading)
+                let date = trend.start.addingTimeInterval(span * Double(i) / 3)
+                context.draw(Text(date.formatted(format)).font(.caption2).foregroundColor(.white.opacity(0.62)),
+                             at: CGPoint(x: width * CGFloat(i) / 3, y: size.height),
+                             anchor: i == 0 ? .bottomLeading : (i == 3 ? .bottomTrailing : .bottom))
+            }
+        }
+
+        if isBar {
+            let barWidth = max(1.5, CGFloat(trend.horizon.interval * 0.72 / span) * width)
+            for p in trend.points {
+                let top = y(p.value)
+                let bar = CGRect(x: x(p.date) - barWidth / 2, y: top, width: barWidth, height: max(0, y(0) - top))
+                context.fill(Path(roundedRect: bar, cornerRadius: 1.5),
+                             with: .linearGradient(Gradient(colors: [tint, tint.opacity(0.36)]),
+                                                   startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: y(0))))
+            }
+        } else {
+            // Break the line wherever readings are missing.
+            for run in Dictionary(grouping: chunks, by: { $0.group }).values {
+                let points = run.map { CGPoint(x: x($0.bucket.date), y: y($0.bucket.value)) }
+                guard let first = points.first, let last = points.last else { continue }
+                var path = Path()
+                path.move(to: first)
+                for point in points.dropFirst() { path.addLine(to: point) }
+                var area = path
+                area.addLine(to: CGPoint(x: last.x, y: height))
+                area.addLine(to: CGPoint(x: first.x, y: height))
+                area.closeSubpath()
+                context.fill(area, with: .linearGradient(Gradient(colors: [tint.opacity(0.32), tint.opacity(0.01)]),
+                                                         startPoint: .zero, endPoint: CGPoint(x: 0, y: height)))
+                context.stroke(path, with: .color(tint),
+                               style: StrokeStyle(lineWidth: mini ? 1.6 : 2.4, lineCap: .round, lineJoin: .round))
+                for item in run {
+                    let p = item.bucket
+                    if !mini && p.low != p.high {
+                        context.stroke(line(CGPoint(x: x(p.date), y: y(p.low)), CGPoint(x: x(p.date), y: y(p.high))),
+                                       with: .color(tint.opacity(0.26)), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    }
+                    context.fill(dot(CGPoint(x: x(p.date), y: y(p.value)), mini ? 1.4 : 2.2), with: .color(tint))
+                }
+            }
+        }
+
+        if !mini, let chosen = trend.nearest(selection) {
+            context.stroke(line(CGPoint(x: x(chosen.date), y: 0), CGPoint(x: x(chosen.date), y: height)),
+                           with: .color(.white.opacity(0.35)), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+            context.fill(dot(CGPoint(x: x(chosen.date), y: y(chosen.value)), 4.5), with: .color(.white))
+        }
     }
 }
 
@@ -165,7 +190,7 @@ struct TrendDetail: View {
                     Text(value.map { elapsed ? signal.elapsed($0) : signal.format($0) } ?? "—")
                         .font(.system(size: 48, weight: .semibold, design: .rounded)).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.58)
-                        .contentTransition(.numericText())
+                        .compatNumeric()
                     if !elapsed {
                         Text(signal == .optical && value == 1 ? "recording" : signal.unit)
                             .font(.subheadline.weight(.medium)).foregroundStyle(kind.color)
@@ -203,7 +228,7 @@ struct TrendDetail: View {
             }
         }
         .padding(.vertical, 6)
-        .onChange(of: trend.end) { _,_ in selected = nil }
+        .onChange(of: trend.end) { _ in selected = nil }
     }
 
     private func stat(_ title: String, _ number: String?) -> some View {
@@ -239,7 +264,7 @@ struct HeartSummary: View {
             HStack(alignment: .lastTextBaseline,spacing: 8) {
                 Text(bpm.map { Signal.pulse.format($0) } ?? "—")
                     .font(.system(size: 57,weight: .semibold,design: .rounded)).monospacedDigit()
-                    .contentTransition(.numericText())
+                    .compatNumeric()
                 Text("bpm").font(.subheadline.weight(.medium)).foregroundStyle(Metric.heart.color)
                 Spacer()
                 if live != nil {

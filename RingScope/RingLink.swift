@@ -228,7 +228,7 @@ final class RingLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBPe
         SyncTrace.record("Saved \(workerPages) pages, battery read \(freshBattery != nil)")
         #if DEBUG
         if CommandLine.arguments.contains("-checkRing") {
-            let file = URL.cachesDirectory.appending(path: "last-background.txt")
+            let file = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("last-background.txt")
             try? log.joined(separator: "\n").write(to: file, atomically: true, encoding: .utf8)
         }
         #endif
@@ -855,7 +855,7 @@ final class RingLink: NSObject, ObservableObject, CBCentralManagerDelegate, CBPe
         // For a device test launched from Xcode tools, expose only status text.
         // No identifiers, raw sensor data, or key material are written here.
         if CommandLine.arguments.contains("-checkRing") {
-            let url = URL.cachesDirectory.appending(path: inBackground ? "background-status.txt" : "check-status.txt")
+            let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent(inBackground ? "background-status.txt" : "check-status.txt")
             try? log.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
         }
         #endif

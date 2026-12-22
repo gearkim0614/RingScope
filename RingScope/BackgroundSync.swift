@@ -17,7 +17,7 @@ enum SyncTrace {
     static func record(_ event: String) {
         #if DEBUG
         guard let end = UserDefaults.standard.object(forKey: "traceUntil") as? Date, end > Date() else { return }
-        let url = URL.cachesDirectory.appending(path: "sync-trace.txt")
+        let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("sync-trace.txt")
         let previous = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         let line = "\(Date().formatted(date: .omitted, time: .standard)) \(event)\n"
         try? Data((previous.suffix(8000) + line).utf8).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
@@ -28,6 +28,7 @@ enum SyncTrace {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         SyncTrace.start()
+        if #unavailable(iOS 16) { UITableView.appearance().backgroundColor = .clear }
         UNUserNotificationCenter.current().delegate = BatteryAlerts.shared
         BGTaskScheduler.shared.register(forTaskWithIdentifier: BackgroundSync.identifier, using: .main) { task in
             guard let refresh = task as? BGAppRefreshTask else {

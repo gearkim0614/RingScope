@@ -1,5 +1,8 @@
 name: Build unsigned IPA
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios15]
 
 jobs:
   build:
@@ -12,7 +15,8 @@ jobs:
             -configuration Release -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO build
+            CODE_SIGNING_ALLOWED=NO \
+            OTHER_LDFLAGS="-weak_framework AccessorySetupKit" build
       - name: Package IPA
         run: |
           mkdir Payload

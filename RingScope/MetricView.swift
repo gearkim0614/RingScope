@@ -1,5 +1,4 @@
 import SwiftUI
-import Charts
 import UniformTypeIdentifiers
 
 private struct MetricsCSV: FileDocument {
@@ -165,7 +164,7 @@ struct MetricView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationView {
             List {
                 Section {
                     if channel == .pulse, offset == 0, link.streaming {
@@ -174,7 +173,7 @@ struct MetricView: View {
                             Spacer()
                             if let bpm = link.livePulse.bpm {
                                 Text("\(bpm) bpm").monospacedDigit().fontWeight(.semibold)
-                                    .contentTransition(.numericText())
+                                    .compatNumeric()
                             } else {
                                 Text("Measuring…").foregroundStyle(.secondary)
                             }
@@ -235,13 +234,13 @@ struct MetricView: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
+            .compatClearList()
             .background(LinearGradient(colors: [kind.color.opacity(0.13), ink], startPoint: .top, endPoint: .center).ignoresSafeArea())
             .navigationTitle(kind.rawValue)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 if embedded {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItem(placement: .navigationBarTrailing) {
                         Button {
                             link.refreshOrCancel()
                         } label: {
@@ -262,26 +261,27 @@ struct MetricView: View {
                 }
                 refresh()
             }
-            .onChange(of: horizon) { _,_ in filter.offset = 0; displayLimit = 1000; refresh() }
-            .onChange(of: series) { _,_ in
+            .onChange(of: horizon) { _ in filter.offset = 0; displayLimit = 1000; refresh() }
+            .onChange(of: series) { _ in
                 if kind == .heart, channel != .pulse, offset == 0, horizon.span < Horizon.day.span {
                     filter.horizon = .day
                 }
                 displayLimit = 1000
                 refresh()
             }
-            .onChange(of: offset) { _,_ in displayLimit = 1000; refresh() }
-            .onChange(of: link.revision) { _,_ in refresh() }
+            .onChange(of: offset) { _ in displayLimit = 1000; refresh() }
+            .onChange(of: link.revision) { _ in refresh() }
         }
+        .navigationViewStyle(.stack)
     }
 
     private var fullBackup: some View {
         Section {
-            LabeledContent("All-time records", value: link.totalRecords.formatted())
+            InfoRow("All-time records", value: link.totalRecords.formatted())
             Button {
                 guard let db = link.archive else { return }
                 saving = true
-                let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".sqlite")
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".sqlite")
                 do {
                     defer { try? FileManager.default.removeItem(at: url) }
                     try db.snapshot(to: url)
@@ -331,7 +331,7 @@ struct MetricView: View {
                                 Text(activity.start...end).monospacedDigit()
                             }
                             let steps = try? link.archive?.estimatedSteps(in: activity)
-                            LabeledContent("Estimated steps", value: steps?.formatted() ?? "—")
+                            InfoRow("Estimated steps", value: steps?.formatted() ?? "—")
                             PulseChart(records: interval)
                             if interval.isEmpty && samples.isEmpty {
                                 Text("No readings between these syncs.").foregroundStyle(.secondary)
@@ -346,7 +346,8 @@ struct MetricView: View {
                         if kind == .walk, let steps = try? link.archive?.estimatedSteps(in: activity) {
                             Text("~\(steps.formatted()) steps").foregroundStyle(mint).monospacedDigit()
                         } else if let end = activity.end {
-                            Text(Duration.seconds(max(0, end.timeIntervalSince(activity.start))).formatted(.time(pattern: .minuteSecond)))
+                            let seconds = Int(max(0, end.timeIntervalSince(activity.start)))
+                            Text(String(format: "%d:%02d", seconds / 60, seconds % 60))
                                 .foregroundStyle(.secondary).monospacedDigit()
                         }
                     }
@@ -379,16 +380,35 @@ private struct PulseChart: View {
                 Text("Last recorded").font(.caption).foregroundStyle(.secondary)
                 Text("\(recent.bpm) bpm").font(.title.bold().monospacedDigit())
                 if points.count > 1 {
-                    Chart(points) { p in
-                        PointMark(x: .value("Minutes from last sample", (Double(p.ticks) - Double(recent.ticks)) / 600),
-                                  y: .value("BPM", p.bpm)).symbolSize(24).foregroundStyle(.pink)
-                    }
-                    .chartYScale(domain: .automatic(includesZero: false))
-                    .chartXAxisLabel("Minutes from last sample")
-                    .frame(height: 158)
+                    ScatterPlot(values: points.map { (x: (Double($0.ticks) - Double(recent.ticks)) / 600, y: Double($0.bpm)) })
+                        .frame(height: 140)
+                    Text("Minutes from last sample").font(.caption2).foregroundStyle(.secondary)
                 }
             }.padding(.vertical, 6)
         }
+    }
+}
+
+private struct ScatterPlot: View {
+    let values: [(x: Double, y: Double)]
+    var body: some View {
+        let minX = values.map { $0.x }.min() ?? 0, maxX = values.map { $0.x }.max() ?? 1
+        let minY = values.map { $0.y }.min() ?? 0, maxY = values.map { $0.y }.max() ?? 1
+        VStack(spacing: 2) {
+            Text("\(Int(maxY)) bpm").frame(maxWidth: .infinity, alignment: .trailing)
+            Canvas { context, size in
+                for point in values {
+                    let x = 3 + CGFloat((point.x - minX) / max(0.001, maxX - minX)) * (size.width - 6)
+                    let y = 3 + CGFloat(1 - (point.y - minY) / max(1, maxY - minY)) * (size.height - 6)
+                    context.fill(Path(ellipseIn: CGRect(x: x - 2.5, y: y - 2.5, width: 5, height: 5)), with: .color(.pink))
+                }
+            }
+            HStack {
+                Text(String(format: "%.0f", minX))
+                Spacer()
+                Text("\(Int(minY)) bpm")
+            }
+        }.font(.caption2).foregroundStyle(.secondary)
     }
 }
 
@@ -417,7 +437,7 @@ struct RecordSections: View {
             Section {
                 ForEach(Array(readings.suffix(shown).reversed()), id: \.self) { sample in
                     VStack(alignment: .leading) {
-                        LabeledContent(sample.feature.label, value: "\(sample.bpm) bpm")
+                        InfoRow(sample.feature.label, value: "\(sample.bpm) bpm")
                         Text(sample.observed, format: .dateTime.month().day().hour().minute().second())
                             .font(.caption).foregroundStyle(.secondary)
                     }

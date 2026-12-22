@@ -10,10 +10,10 @@ final class RingArchive {
     private(set) var epoch: TimeInterval?
     private(set) var stepCalibration: StepEstimate.Calibration?
 
-    init(_ id: Data, directory: URL = .applicationSupportDirectory) throws {
+    init(_ id: Data, directory: URL = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]) throws {
         self.id = id
         let files = FileManager.default
-        var folder = directory.appending(path: "RingHistory", directoryHint: .isDirectory)
+        var folder = directory.appendingPathComponent("RingHistory", isDirectory: true)
         try files.createDirectory(at: folder, withIntermediateDirectories: true)
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
@@ -22,7 +22,7 @@ final class RingArchive {
         try files.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: folder.path)
         #endif
         let filename = id.map { String(format: "%02x", $0) }.joined() + ".sqlite"
-        let path = folder.appending(path: filename).path
+        let path = folder.appendingPathComponent(filename).path
         guard sqlite3_open(path, &db) == SQLITE_OK else { throw Failure.storage }
         #if os(iOS)
         try files.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: path)
